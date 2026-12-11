@@ -36,7 +36,12 @@ async fn proxy(State(client): State<HttpClient>, ws: Option<WebSocketUpgrade>, m
     }
 
     *req.uri_mut() = format!("http://127.0.0.1:4096{pq}").parse().unwrap();
-    req.headers_mut().remove(header::HOST);
+    req.headers_mut().insert(header::HOST, HeaderValue::from_static("127.0.0.1:4096"));
+    if let Some(orig) = req.headers().get(header::ORIGIN).and_then(|v| v.to_str().ok()).map(|s| s.replace(":4097", ":4096")) {
+        if let Ok(hv) = HeaderValue::from_str(&orig) {
+            req.headers_mut().insert(header::ORIGIN, hv);
+        }
+    }
     req.headers_mut().insert(header::ACCEPT_ENCODING, HeaderValue::from_static("identity"));
 
     let Ok(mut res) = client.request(req).await else {
