@@ -1,6 +1,6 @@
 #!/usr/bin/env fish
 if test "$SSH_ASKPASS_PROMPT" = "confirm"; or string match -q -i -r "(allow use of key|yes/no|confirm)" -- "$argv[1]"
-    set -l msg (python3 -c 'import os, glob, html
+    set -l msg (python3 -c 'import os, glob
 out = []
 uid = os.getuid()
 me = os.getpid()
@@ -22,20 +22,9 @@ for p in glob.glob("/proc/[0-9]*"):
         out.append(f"{cwd}\n{target}")
     except Exception:
         pass
-print(html.escape("\n---\n".join(out) if out else "Allow SSH key usage?"))' | string collect)
-    set -l was_fullscreen 0
-    if type -q niri
-        if niri msg -j focused-window 2>/dev/null | grep -q "\"is_fullscreen\":true"
-            set was_fullscreen 1
-            niri msg action fullscreen-window >/dev/null 2>&1
-        end
-    end
-    zenity --question --title="OpenCode SSH" --no-wrap --text="$msg"
-    set -l rc $status
-    if test "$was_fullscreen" -eq 1
-        niri msg action fullscreen-window >/dev/null 2>&1
-    end
-    exit $rc
+print("\n---\n".join(out) if out else "Allow SSH key usage?")' | string collect)
+    set -l choice (notify-send -u critical -a "OpenCode SSH" --wait --action="yes=Allow" --action="no=Deny" "SSH Key Confirmation" "$msg" 2>/dev/null)
+    test "$choice" = "yes"
 else if string match -q "Enter passphrase for *" -- "$argv[1]"
     zenity --password --title="SSH Passphrase" --text="$argv[1]"
 else
