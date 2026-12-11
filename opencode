@@ -11,6 +11,7 @@ if contains -- "pair" $argv
 end
 
 function stop_opencode
+    pkill -u "$USER" -f "python3 -m http.server" 2>/dev/null
     if pgrep -u "$USER" -x opencode >/dev/null 2>&1
         set -l cli_bin "/usr/bin/opencode"
         if test -x "$cli_bin"
