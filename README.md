@@ -1,0 +1,57 @@
+# Sandboxed OpenCode Wrapper (`bwrap` + Fish)
+
+A Bubblewrap (`bwrap`) wrapper for **OpenCode** (`opencode` CLI, headless web server, and `opencode-desktop`) designed for Linux systems (tested on Gentoo + OpenRC + Niri Wayland) that isolates your real `$HOME` while keeping persistent state and local GPU/Wayland access cleanly scoped.
+
+## Features
+
+- **Zero `$HOME` exposure:** Mounts an ephemeral `--tmpfs` over `$HOME` and symlinks/binds only allowed repositories under `/srv/code` (`~/code`).
+- **Strict directory scoping:**
+  - `opencode <project>` \u2014 mounts **only** `/srv/code/<project>` read-write (and recreates matching `/srv/code/*` symlinks inside the sandbox).
+  - `opencode all` \u2014 mounts `/srv/code` read-only with every child Git repository bound read-write.
+- **Instant detached web server (`~0.2s`):** `opencode <project>` or `opencode all` stops any lingering server, launches `opencode service` in the background (`setsid -f`) on port `4096`, runs `opencode pair`, and opens the pairing URL in your browser via `xdg-open`.
+- **Persistent state outside `$HOME`:** Stores configuration, SQLite session database (`opencode.db`), logs, and a static `OPENCODE_SERVER_PASSWORD` under `/srv/opencode-sandbox`.
+- **Pure Wayland + NVIDIA support:** Exposes Wayland/D-Bus sockets and synthetic `/sys` + `/dev/nvidia*` nodes without X11/XWayland.
+
+## Prerequisites
+
+- `bubblewrap` (`bwrap`)
+- `fish` shell
+- `opencode` (`/usr/bin/opencode`) and optionally `opencode-desktop` (`~/.cargo/bin/opencode-desktop`)
+- `sqlite3`, `openssl`, `iproute2` (`ss`), and `xdg-utils` (`xdg-open`)
+
+## Installation
+
+1. **Install the wrapper and Fish completions:**
+   ```fish
+   doas install -m 0755 opencode /usr/local/bin/opencode
+   mkdir -p ~/.config/fish/completions
+   cp opencode.completions.fish ~/.config/fish/completions/opencode.fish
+   ```
+
+2. **Install the default OpenCode configuration:**
+   ```fish
+   mkdir -p /srv/opencode-sandbox/config/opencode
+   cp opencode.jsonc /srv/opencode-sandbox/config/opencode/opencode.jsonc
+   ```
+
+3. **Set your LM Studio (or provider) environment variables in Fish:**
+   ```fish
+   set -Ux LM_STUDIO_API_BASE "http://<your-lmstudio-host>:1234/v1"
+   set -Ux LM_STUDIO_API_KEY "<your-api-key>"
+   ```
+
+## Usage
+
+| Command | Action |
+| :--- | :--- |
+| `opencode <project>` | Auto-`cd` to `/srv/code/<project>`, start background server on `:4096`, pair, and open browser |
+| `opencode all` | Start background server in multi-repo mode (`/srv/code`) and open browser |
+| `opencode <project> tui` | Launch the terminal TUI inside `/srv/code/<project>` |
+| `opencode <project> opencode-desktop` | Launch the desktop GUI inside `/srv/code/<project>` |
+| `opencode pair` | Generate a one-time pairing link for the running server |
+| `opencode stop` | Gracefully stop the background server and sandbox |
+
+## Directory Layout
+
+- `/srv/code/` \u2014 Allowed workspace root containing Git repositories
+- `/srv/opencode-sandbox/` \u2014 Persistent sandbox storage (`config/`, `share/`, `state/`, `cache/`, `gitconfig`, `server_password`)
