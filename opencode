@@ -266,6 +266,8 @@ if set -q XDG_RUNTIME_DIR; and test -d "$XDG_RUNTIME_DIR"
     set -l sandbox_ssh_sock "$XDG_RUNTIME_DIR/opencode-ssh.sock"
     if not SSH_AUTH_SOCK="$sandbox_ssh_sock" ssh-add -l >/dev/null 2>&1
         rm -f "$sandbox_ssh_sock"
+        set -lx SSH_ASKPASS "$HOME/.local/bin/wayland-askpass"
+        set -lx SSH_ASKPASS_REQUIRE "prefer"
         ssh-agent -a "$sandbox_ssh_sock" >/dev/null
         if test -f "$HOME/.ssh/id_ed25519"
             SSH_AUTH_SOCK="$sandbox_ssh_sock" ssh-add -c "$HOME/.ssh/id_ed25519"
