@@ -40,8 +40,11 @@ if contains -- "serve" $argv; or begin; test (count $argv) -eq 1; and begin; tes
     stop_opencode
 end
 
-# 0. Optional shorthand: `opencode all` (multi-repo) or `opencode <project>` (single-repo), defaults to `serve`
+# 0. Optional shorthand: bare `opencode` outside /srv/code -> `all`; `opencode all` or `opencode <project>` defaults to `serve`
 set -l allowed_base "/srv/code"
+if test (count $argv) -eq 0; and test "$PWD" != "$allowed_base"; and not string match -q "$allowed_base/*" -- "$PWD"
+    set argv all
+end
 if test (count $argv) -gt 0; and test "$argv[1]" = "all"
     cd "$allowed_base"; or return 1
     set argv $argv[2..-1]
