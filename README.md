@@ -10,7 +10,7 @@ A Bubblewrap (`bwrap`) wrapper for **OpenCode** (`opencode` CLI, headless web se
   - `opencode all` \u2014 mounts `/srv/code` read-only with every child Git repository bound read-write.
 - **Instant detached web server (`~0.2s`):** `opencode <project>` or `opencode all` stops any lingering server, launches `opencode service` in the background (`setsid -f`) on port `4096`, runs `opencode pair`, and opens the pairing URL in your browser via `xdg-open`.
 - **Persistent state outside `$HOME`:** Stores configuration, SQLite session database (`opencode.db`), logs, and a static `OPENCODE_SERVER_PASSWORD` under `/srv/opencode-sandbox`.
-- **Pure Wayland + NVIDIA support:** Exposes Wayland/D-Bus sockets and synthetic `/sys` + `/dev/nvidia*` nodes without X11/XWayland.
+- **Pure Wayland + NVIDIA support:** Exposes Wayland/D-Bus sockets and synthetic `/sys` + `/dev/nvidia*` nodes without X11/XWayland. Agents can launch interactive Wayland GUI viewers (e.g., `glbviewer`) in the background (`cmd &`) directly on your compositor.
 
 ## Prerequisites
 
