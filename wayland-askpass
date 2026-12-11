@@ -23,7 +23,12 @@ for p in glob.glob("/proc/[0-9]*"):
     except Exception:
         pass
 print(html.escape("\n---\n".join(out) if out else "Allow SSH key usage?"))' | string collect)
+    if type -q notify-send
+        notify-send -u critical -a "OpenCode SSH" "SSH Key Confirmation" "$msg" >/dev/null 2>&1 &
+    end
     zenity --question --title="OpenCode SSH" --no-wrap --text="$msg"
-else
+else if string match -q "Enter passphrase for *" -- "$argv[1]"
     zenity --password --title="SSH Passphrase" --text="$argv[1]"
+else
+    exit 1
 end
