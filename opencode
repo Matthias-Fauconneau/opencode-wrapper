@@ -82,12 +82,15 @@ if test "$real_pwd" = "$real_base"
     set -a project_mounts --ro-bind "$real_base" "$real_base"
     set -a project_mounts --ro-bind "$real_base" "$HOME/code"
     for dir in "$real_base"/*
-        if test -d "$dir"; and test -e "$dir/.git"
-            set -l real_repo (realpath "$dir")
+        if not test -L "$dir"; and test -d "$dir"
+            set -l real_dir (realpath "$dir")
             set -l entry_name (path basename "$dir")
-            if string match -q "$real_base/*" -- "$real_repo"
-                set -a project_mounts --bind "$real_repo" "$real_repo"
-                set -a project_mounts --bind "$real_repo" "$HOME/code/$entry_name"
+            if test -e "$dir/.git"
+                set -a project_mounts --bind "$real_dir" "$real_dir"
+                set -a project_mounts --bind "$real_dir" "$HOME/code/$entry_name"
+            else if test -d "$dir/ulam/.git"
+                set -a project_mounts --bind "$real_dir" "$real_dir"
+                set -a project_mounts --bind "$real_dir" "$HOME/code/$entry_name"
             end
         end
     end
