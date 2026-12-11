@@ -12,7 +12,7 @@ if contains -- "pair" $argv
 end
 
 function stop_opencode
-    pkill -u "$USER" -f "caddy run --config /srv/opencode-sandbox/Caddyfile" 2>/dev/null
+    pkill -u "$USER" -x opencode-proxy 2>/dev/null
     if pgrep -u "$USER" -x opencode >/dev/null 2>&1
         set -l cli_bin "/usr/bin/opencode"
         if test -x "$cli_bin"
@@ -140,13 +140,13 @@ mkdir -p "$sandbox_root/config/opencode" \
 if test "$real_pwd" = "$real_base"
     printf "# Sandbox Capabilities
 - Native Wayland GUI windows and GPU/Vulkan rendering are available; launch GUI viewers in the background (`cmd &`) so the bash tool does not block.
-- To show rendered images inline in the web UI, save them to `~/.local/share/opencode/media/<unique-name>.png` and embed `![preview](http://localhost:4097/media/<unique-name>.png)` in Markdown.
+- To show rendered images inline in the web UI, save them to `~/.local/share/opencode/media/<unique-name>.png` and embed `![preview](/media/<unique-name>.png)` in Markdown.
 " > "$sandbox_root/config/opencode/AGENTS.md"
 else
     printf "# Sandbox Scope
 - Running in **single-repo mode** (`%s` only). Sibling repos under `/srv/code` and `~/code` are hidden—if the user asks to switch workspaces or access another repo, warn them to run `opencode` (from outside `/srv/code`), `opencode all`, or `opencode <repo>`.
 - Native Wayland GUI windows and GPU/Vulkan rendering are available; launch GUI viewers in the background (`cmd &`) so the bash tool does not block.
-- To show rendered images inline in the web UI, save them to `~/.local/share/opencode/media/<unique-name>.png` and embed `![preview](http://localhost:4097/media/<unique-name>.png)` in Markdown.
+- To show rendered images inline in the web UI, save them to `~/.local/share/opencode/media/<unique-name>.png` and embed `![preview](/media/<unique-name>.png)` in Markdown.
 " "$git_root" > "$sandbox_root/config/opencode/AGENTS.md"
 end
 
@@ -303,7 +303,7 @@ else if test "$target_cmd" = "opencode"; and test (count $argv) -ge 1; and test 
     set opencode_bin "/usr/bin/fish"
     set argv -c "/usr/bin/opencode service set port 4096 >/dev/null 2>&1; /usr/bin/opencode service start && exec sleep infinity"
     set bwrap_prefix setsid -f
-    setsid -f /usr/bin/caddy run --config /srv/opencode-sandbox/Caddyfile >/dev/null 2>&1
+    setsid -f /srv/opencode-sandbox/bin/opencode-proxy >/dev/null 2>&1
     setsid -f /usr/bin/fish -c '
         for i in (seq 1 80)
 ss -tln 2>/dev/null | grep -q ":4096 "; and ss -tln 2>/dev/null | grep -q ":4097 "; and break
