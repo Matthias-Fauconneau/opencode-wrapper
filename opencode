@@ -6,12 +6,13 @@ if contains -- "pair" $argv
     if test -f "/srv/opencode-sandbox/server_password"
         set server_pass (string trim < "/srv/opencode-sandbox/server_password")
     end
-    HOME="/srv/opencode-sandbox/share" XDG_DATA_HOME="/srv/opencode-sandbox/share" XDG_CONFIG_HOME="/srv/opencode-sandbox/config" XDG_STATE_HOME="/srv/opencode-sandbox/state" OPENCODE_SERVER_PASSWORD="$server_pass" /usr/bin/opencode pair
+    set -l pair_out (HOME="/srv/opencode-sandbox/share" XDG_DATA_HOME="/srv/opencode-sandbox/share" XDG_CONFIG_HOME="/srv/opencode-sandbox/config" XDG_STATE_HOME="/srv/opencode-sandbox/state" OPENCODE_PORT=4097 OPENCODE_SERVER_PASSWORD="$server_pass" /usr/bin/opencode pair)
+    printf "%s\n" $pair_out | string replace ":4097" ":4096"
     exit $status
 end
 
 function stop_opencode
-    pkill -u "$USER" -f "python3 -m http.server" 2>/dev/null
+    pkill -u "$USER" -f "caddy run --config /srv/opencode-sandbox/Caddyfile" 2>/dev/null
     if pgrep -u "$USER" -x opencode >/dev/null 2>&1
         set -l cli_bin "/usr/bin/opencode"
         if test -x "$cli_bin"
@@ -127,6 +128,7 @@ end
 set -l sandbox_root "/srv/opencode-sandbox"
 mkdir -p "$sandbox_root/config/opencode" \
          "$sandbox_root/share/opencode" \
+         "$sandbox_root/share/opencode/media" \
          "$sandbox_root/share/ai.opencode.desktop" \
          "$sandbox_root/config/ai.opencode.desktop" \
          "$sandbox_root/share/opencode-desktop" \
@@ -138,13 +140,13 @@ mkdir -p "$sandbox_root/config/opencode" \
 if test "$real_pwd" = "$real_base"
     printf "# Sandbox Capabilities
 - Native Wayland GUI windows and GPU/Vulkan rendering are available; launch GUI viewers in the background (`cmd &`) so the bash tool does not block.
-- To show rendered images inline in the web UI, serve the output directory via a background HTTP server (`python3 -m http.server <port> -d <dir> >/dev/null 2>&1 &`) and embed `![preview](http://127.0.0.0/<file>.png)` in Markdown.
+- To show rendered images inline in the web UI, save them to `~/.local/share/opencode/media/<unique-name>.png` and embed `![preview](/media/<unique-name>.png)` in Markdown.
 " > "$sandbox_root/config/opencode/AGENTS.md"
 else
     printf "# Sandbox Scope
 - Running in **single-repo mode** (`%s` only). Sibling repos under `/srv/code` and `~/code` are hidden—if the user asks to switch workspaces or access another repo, warn them to run `opencode` (from outside `/srv/code`), `opencode all`, or `opencode <repo>`.
 - Native Wayland GUI windows and GPU/Vulkan rendering are available; launch GUI viewers in the background (`cmd &`) so the bash tool does not block.
-- To show rendered images inline in the web UI, serve the output directory via a background HTTP server (`python3 -m http.server <port> -d <dir> >/dev/null 2>&1 &`) and embed `![preview](http://127.0.0.0/<file>.png)` in Markdown.
+- To show rendered images inline in the web UI, save them to `~/.local/share/opencode/media/<unique-name>.png` and embed `![preview](/media/<unique-name>.png)` in Markdown.
 " "$git_root" > "$sandbox_root/config/opencode/AGENTS.md"
 end
 
@@ -183,7 +185,7 @@ end
 # Default `opencode serve` to fixed port 4096 so browser localStorage/pairing persists across runs
 if test "$target_cmd" = "opencode"; and test (count $argv) -ge 1; and test "$argv[1]" = "serve"
     if not contains -- "--port" $argv; and not contains -- "-p" $argv
-        set -a argv --port 4096
+        set -a argv --port 4097
     end
 end
 
@@ -299,17 +301,17 @@ if test "$target_cmd" = "opencode-desktop"
     set bwrap_prefix setsid -f
 else if test "$target_cmd" = "opencode"; and test (count $argv) -ge 1; and test "$argv[1]" = "serve"
     set opencode_bin "/usr/bin/fish"
-    set argv -c "/usr/bin/opencode service start && exec sleep infinity"
+    set argv -c "OPENCODE_PORT=4097 /usr/bin/opencode service start && exec sleep infinity"
     set bwrap_prefix setsid -f
+    setsid -f /usr/bin/caddy run --config /srv/opencode-sandbox/Caddyfile >/dev/null 2>&1
     setsid -f /usr/bin/fish -c '
         for i in (seq 1 80)
-ss -tln 2>/dev/null | grep -q ":4096 "; and break
+ss -tln 2>/dev/null | grep -q ":4096 "; and ss -tln 2>/dev/null | grep -q ":4097 "; and break
 sleep 0.05
 end
 sleep 0.05
-set -l pair_out (HOME="/srv/opencode-sandbox/share" XDG_DATA_HOME="/srv/opencode-sandbox/share" XDG_CONFIG_HOME="/srv/opencode-sandbox/config" XDG_STATE_HOME="/srv/opencode-sandbox/state" OPENCODE_SERVER_PASSWORD="$argv[1]" /usr/bin/opencode pair)
-set -l pair_url (printf "%s
-" $pair_out | grep -Eo "https?://[^[:space:]]+" | head -n 1)
+set -l pair_out (HOME="/srv/opencode-sandbox/share" XDG_DATA_HOME="/srv/opencode-sandbox/share" XDG_CONFIG_HOME="/srv/opencode-sandbox/config" XDG_STATE_HOME="/srv/opencode-sandbox/state" OPENCODE_PORT=4097 OPENCODE_SERVER_PASSWORD="$argv[1]" /usr/bin/opencode pair)
+set -l pair_url (printf "%s\n" $pair_out | grep -Eo "https?://[^[:space:]]+" | head -n 1 | string replace ":4097" ":4096")
 if test -n "$pair_url"
 xdg-open "$pair_url" >/dev/null 2>&1
 end
