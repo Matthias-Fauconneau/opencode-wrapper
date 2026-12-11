@@ -11,6 +11,14 @@ if contains -- "pair" $argv
     exit $status
 end
 
+# Fast-path `opencode plugin ...` without stopping the server or spinning up bwrap
+if contains -- "plugin" $argv
+    set -l plugin_idx (contains -i -- "plugin" $argv)
+    set -l plugin_args $argv[$plugin_idx..-1]
+    HOME="/srv/opencode-sandbox/share" XDG_DATA_HOME="/srv/opencode-sandbox/share" XDG_CONFIG_HOME="/srv/opencode-sandbox/config" XDG_STATE_HOME="/srv/opencode-sandbox/state" /usr/bin/opencode $plugin_args
+    exit $status
+end
+
 function stop_opencode
     pkill -u "$USER" -x opencode-proxy 2>/dev/null
     if pgrep -u "$USER" -x opencode >/dev/null 2>&1
@@ -194,7 +202,7 @@ if test -z "$opencode_bin"
     echo "$target_cmd not found in PATH" >&2
     return 1
 end
-set -l opencode_dir (path dirname "$opencode_bin")
+set opencode_bin (realpath "$opencode_bin")
 
 # 5. Dynamically locate the NVIDIA PCI device on the host (vendor 0x10de)
 set -l nv_pci_path ""
