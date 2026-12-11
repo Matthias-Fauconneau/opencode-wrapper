@@ -314,7 +314,7 @@ end
 ' "$server_pass" >/dev/null 2>&1
 end
 
-$bwrap_prefix bwrap \
+env $bwrap_prefix bwrap \
     --clearenv \
     --setenv HOME "$HOME" \
     --setenv USER "$USER" \
@@ -382,7 +382,7 @@ $bwrap_prefix bwrap \
     --bind "$sandbox_root/share/opencode-desktop" "$HOME/.local/share/opencode-desktop" \
     --bind "$sandbox_root/state/opencode" "$HOME/.local/state/opencode" \
     --bind "$sandbox_root/cache/fontconfig" "$HOME/.cache/fontconfig" \
-    --ro-bind-try "$opencode_dir" "$opencode_dir" \
+    --ro-bind-try "$opencode_bin" "$opencode_bin" \
     $project_mounts \
     --chdir "$real_pwd" \
     "$opencode_bin" $argv
