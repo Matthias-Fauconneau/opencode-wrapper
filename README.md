@@ -96,3 +96,16 @@ To let OpenCode run `git fetch` or `git push` over SSH without exposing your unc
 
 - `/srv/code/` \u2014 Allowed workspace root containing Git repositories
 - `/srv/opencode-sandbox/` \u2014 Persistent sandbox storage (`config/`, `share/`, `state/`, `cache/`, `tmp/`, `local-bin/`, `gitconfig`, `server_password`)
+
+## Inline Media Proxy (`opencode-proxy`)
+
+OpenCode Web rewrites local Markdown image links (`![preview](/media/<file>.png)`) into `<img data-local-image="/media/<file>.png">` without setting `src`.
+
+To render agent-generated images inline without spinning up ad-hoc HTTP servers:
+1. Build and install the Rust reverse proxy:
+   ```sh
+   mkdir -p /srv/opencode-sandbox/bin
+   cargo build --release --manifest-path opencode-proxy/Cargo.toml
+   cp opencode-proxy/target/release/opencode-proxy /srv/opencode-sandbox/bin/opencode-proxy
+   ```
+2. `opencode-proxy` listens on `localhost:4097`, serves `/media/*` directly from `/srv/opencode-sandbox/share/opencode/media`, proxies all HTTP/WebSocket traffic to OpenCode on `127.0.0.1:4096`, and injects a small `MutationObserver` script to populate `src` on `img[data-local-image^="/media/"]`.
