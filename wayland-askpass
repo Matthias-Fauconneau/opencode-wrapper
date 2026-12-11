@@ -1,6 +1,20 @@
 #!/usr/bin/env fish
 if test "$SSH_ASKPASS_PROMPT" = "confirm"; or string match -q -i -r "(allow use of key|yes/no|confirm)" -- "$argv[1]"
-    zenity --question --title="SSH Key Confirmation" --text="$argv[1]" --no-wrap
+    set -l reason (python3 -c 'import os, glob
+out = []
+uid = os.getuid()
+for p in glob.glob("/proc/[0-9]*"):
+    try:
+        if os.stat(p).st_uid != uid: continue
+        cmd = open(p + "/cmdline", "rb").read().replace(b"\x00", b" ").decode("utf-8", "replace").strip()
+        if cmd.startswith("ssh ") or "/ssh " in cmd:
+            cwd = os.readlink(p + "/cwd")
+            out.append(f"Command: {cmd}\nDirectory: {cwd}")
+    except Exception:
+        pass
+print("\n---\n".join(out) if out else "Unknown SSH client")')
+    set -l msg (printf "%s\n\nTriggered by:\n%s" "$argv[1]" "$reason")
+    zenity --question --title="OpenCode SSH Key Confirmation" --text="$msg" --no-wrap
 else
     zenity --password --title="SSH Passphrase" --text="$argv[1]"
 end
