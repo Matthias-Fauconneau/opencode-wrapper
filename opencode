@@ -344,7 +344,9 @@ $bwrap_prefix bwrap \
     --ro-bind-try /etc/machine-id /etc/machine-id \
     --ro-bind-try /var/cache/fontconfig /var/cache/fontconfig \
     --tmpfs "$HOME" \
+    --ro-bind-try "$HOME/.rustup" "$HOME/.rustup" \
     --ro-bind-try "$HOME/.cargo/bin" "$HOME/.cargo/bin" \
+    --bind "$sandbox_root/cargo" "$HOME/.cargo/registry" \
     --ro-bind "$sandbox_root/gitconfig" "$HOME/.gitconfig" \
     --bind "$sandbox_root/config/opencode" "$HOME/.config/opencode" \
     --bind "$sandbox_root/config/ai.opencode.desktop" "$HOME/.config/ai.opencode.desktop" \
