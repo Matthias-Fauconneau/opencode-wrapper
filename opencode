@@ -137,11 +137,13 @@ mkdir -p "$sandbox_root/config/opencode" \
 if test "$real_pwd" = "$real_base"
     printf "# Sandbox Capabilities
 - Native Wayland GUI windows and GPU/Vulkan rendering are available; launch GUI viewers in the background (`cmd &`) so the bash tool does not block.
+- To show rendered images inline in the web UI, serve the output directory via a background HTTP server (`python3 -m http.server <port> -d <dir> >/dev/null 2>&1 &`) and embed `![preview](http://127.0.0.0/<file>.png)` in Markdown.
 " > "$sandbox_root/config/opencode/AGENTS.md"
 else
     printf "# Sandbox Scope
 - Running in **single-repo mode** (`%s` only). Sibling repos under `/srv/code` and `~/code` are hidden—if the user asks to switch workspaces or access another repo, warn them to run `opencode` (from outside `/srv/code`), `opencode all`, or `opencode <repo>`.
 - Native Wayland GUI windows and GPU/Vulkan rendering are available; launch GUI viewers in the background (`cmd &`) so the bash tool does not block.
+- To show rendered images inline in the web UI, serve the output directory via a background HTTP server (`python3 -m http.server <port> -d <dir> >/dev/null 2>&1 &`) and embed `![preview](http://127.0.0.0/<file>.png)` in Markdown.
 " "$git_root" > "$sandbox_root/config/opencode/AGENTS.md"
 end
 
