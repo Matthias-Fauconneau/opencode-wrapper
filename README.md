@@ -18,6 +18,7 @@ A Bubblewrap (`bwrap`) wrapper for **OpenCode** (`opencode` CLI, headless web se
 - `fish` shell
 - `opencode` (`/usr/bin/opencode`) and optionally `opencode-desktop` (`~/.cargo/bin/opencode-desktop`)
 - `sqlite3`, `openssl`, `iproute2` (`ss`), and `xdg-utils` (`xdg-open`)
+- `openssh` (`ssh-agent`, `ssh-add`) and `zenity` (for `ssh-add -c` confirmation dialogs)
 
 ## Installation
 
