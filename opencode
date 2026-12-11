@@ -133,6 +133,15 @@ mkdir -p "$sandbox_root/config/opencode" \
          "$sandbox_root/state/opencode" \
          "$sandbox_root/cache/fontconfig"
 
+# Write concise dynamic sandbox scope warning only in single-repo mode
+if test "$real_pwd" = "$real_base"
+    rm -f "$sandbox_root/config/opencode/AGENTS.md"
+else
+    printf "# Sandbox Scope
+- Running in **single-repo mode** (`%s` only). Sibling repos under `/srv/code` and `~/code` are hidden—if the user asks to switch workspaces or access another repo, warn them to run `opencode` (from outside `/srv/code`), `opencode all`, or `opencode <repo>`.
+" "$git_root" > "$sandbox_root/config/opencode/AGENTS.md"
+end
+
 if not test -f "$sandbox_root/gitconfig"
     touch "$sandbox_root/gitconfig"
 end
