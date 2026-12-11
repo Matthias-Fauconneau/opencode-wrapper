@@ -18,7 +18,7 @@ for p in glob.glob("/proc/[0-9]*"):
             if a in ("-F", "-o", "-i", "-p", "-l"): skip = True; continue
             if a.startswith("-"): continue
             short_args.append(a)
-        target = " ".join(short_args) if short_args else " ".join(args)
+        target = (" ".join(short_args) if short_args else " ".join(args)).replace("git-upload-pack", "git fetch/pull").replace("git-receive-pack", "git push")
         out.append(f"{cwd}\n{target}")
     except Exception:
         pass
