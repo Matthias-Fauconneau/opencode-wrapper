@@ -40,6 +40,13 @@ A Bubblewrap (`bwrap`) wrapper for **OpenCode** (`opencode` CLI, headless web se
    set -Ux LM_STUDIO_API_KEY "<your-api-key>"
    ```
 
+
+4. **Install the Wayland SSH confirmation helper (for `ssh-add -c` inside the sandbox):**
+   ```fish
+   mkdir -p ~/.local/bin
+   install -m 0755 wayland-askpass ~/.local/bin/wayland-askpass
+   ```
+
 ## Usage
 
 | Command | Action |

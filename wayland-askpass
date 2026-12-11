@@ -1,0 +1,6 @@
+#!/usr/bin/env fish
+if test "$SSH_ASKPASS_PROMPT" = "confirm"; or string match -q -i -r "(allow use of key|yes/no|confirm)" -- "$argv[1]"
+    zenity --question --title="SSH Key Confirmation" --text="$argv[1]" --no-wrap
+else
+    zenity --password --title="SSH Passphrase" --text="$argv[1]"
+end
