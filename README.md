@@ -59,6 +59,34 @@ A Bubblewrap (`bwrap`) wrapper for **OpenCode** (`opencode` CLI, headless web se
 | `opencode pair` | Generate a one-time pairing link for the running server |
 | `opencode stop` | Gracefully stop the background server and sandbox |
 
+## Sandboxed SSH Agent (`ssh-add -c`)
+
+To let OpenCode run `git fetch` or `git push` over SSH without exposing your unconfirmed host `ssh-agent`:
+
+1. **Install `zenity` (for the native Wayland Yes/No confirmation popup):**
+   ```fish
+   doas emerge -av gnome-extra/zenity
+   ```
+
+2. **Keep your host `ssh-agent` unconfirmed** (so host terminal commands never prompt):
+   ```fish
+   eval (ssh-agent -c)
+   set -Ux SSH_AUTH_SOCK "\$SSH_AUTH_SOCK"
+   ssh-add ~/.ssh/id_ed25519
+   ```
+
+3. **Populate `~/.ssh/known_hosts` on the host** (mounted read-only into `bwrap` with `StrictHostKeyChecking=yes`):
+   ```fish
+   ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts
+   ```
+
+4. **Automatic sandbox agent:** On launch, `opencode` lazily starts a separate `ssh-agent` at `$XDG_RUNTIME_DIR/opencode-ssh.sock` with `SSH_ASKPASS=~/.local/bin/wayland-askpass`, loads `~/.ssh/id_ed25519` with `-c`, and sets `GIT_SSH_COMMAND="ssh -F /dev/null -o UserKnownHostsFile=$HOME/.ssh/known_hosts -o StrictHostKeyChecking=yes"` (leaving `/etc/ssh` unmounted).
+
+5. **Reset the sandbox agent** (after changing keys or `wayland-askpass`):
+   ```fish
+   rm -f "\$XDG_RUNTIME_DIR/opencode-ssh.sock"
+   ```
+
 ## Directory Layout
 
 - `/srv/code/` \u2014 Allowed workspace root containing Git repositories
