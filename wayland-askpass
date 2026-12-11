@@ -11,8 +11,6 @@ for p in glob.glob("/proc/[0-9]*"):
         args = [a.decode("utf-8", "replace") for a in open(p + "/cmdline", "rb").read().split(b"\x00") if a]
         if not args or os.path.basename(args[0]) != "ssh": continue
         cwd = os.readlink(p + "/cwd")
-        full = " ".join(args)
-        action = "PUSH (write)" if "git-receive-pack" in full else ("FETCH / PULL (read)" if "git-upload-pack" in full else "SSH session")
         short_args = []
         skip = False
         for a in args[1:]:
@@ -20,11 +18,11 @@ for p in glob.glob("/proc/[0-9]*"):
             if a in ("-F", "-o", "-i", "-p", "-l"): skip = True; continue
             if a.startswith("-"): continue
             short_args.append(a)
-        target = " ".join(short_args) if short_args else full
-        out.append(f"Action: {action}\nDirectory: {cwd}\nTarget: {target}")
+        target = " ".join(short_args) if short_args else " ".join(args)
+        out.append(f"{cwd}\n{target}")
     except Exception:
         pass
-print(html.escape("\n---\n".join(out) if out else "Allow SSH key usage?"))')
+print(html.escape("\n---\n".join(out) if out else "Allow SSH key usage?"))' | string collect)
     zenity --question --title="OpenCode SSH" --width=460 --text="$msg"
 else
     zenity --password --title="SSH Passphrase" --width=400 --text="$argv[1]"
