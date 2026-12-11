@@ -44,8 +44,9 @@ A Bubblewrap (`bwrap`) wrapper for **OpenCode** (`opencode` CLI, headless web se
 
 | Command | Action |
 | :--- | :--- |
-| `opencode <project>` | Auto-`cd` to `/srv/code/<project>`, start background server on `:4096`, pair, and open browser |
-| `opencode all` | Start background server in multi-repo mode (`/srv/code`) and open browser |
+| `opencode` (outside `/srv/code`) | Start background server in multi-repo mode (`/srv/code`) on `:4096`, pair, and open browser |
+| `opencode all` | Explicitly start background server in multi-repo mode (`/srv/code`) and open browser |
+| `opencode <project>` | Auto-`cd` to `/srv/code/<project>`, start isolated single-repo server on `:4096`, pair, and open browser |
 | `opencode <project> tui` | Launch the terminal TUI inside `/srv/code/<project>` |
 | `opencode <project> opencode-desktop` | Launch the desktop GUI inside `/srv/code/<project>` |
 | `opencode pair` | Generate a one-time pairing link for the running server |
