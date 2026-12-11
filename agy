@@ -1,0 +1,84 @@
+#!/usr/bin/env fish
+set -l allowed_base "/srv/code"
+if test (count $argv) -gt 0; and test "$argv[1]" = "all"
+    cd "$allowed_base"; or return 1; set argv $argv[2..-1]
+else if test (count $argv) -gt 0; and test -d "$allowed_base/$argv[1]"; and test "$argv[1]" != "agy"
+    cd "$allowed_base/$argv[1]"; or return 1; set argv $argv[2..-1]
+end
+test -d "$allowed_base"; or begin; echo "Missing $allowed_base" >&2; return 1; end
+set -l real_base (realpath "$allowed_base"); set -l real_pwd (realpath "$PWD")
+if test "$real_pwd" != "$real_base"; and not string match -q "$real_base/*" -- "$real_pwd"
+    echo "Refusing sandbox outside $real_base" >&2; return 1
+end
+set -l project_mounts; set -l git_root ""
+if test "$real_pwd" = "$real_base"
+    set -a project_mounts --ro-bind "$real_base" "$real_base" --ro-bind "$real_base" "$HOME/code"
+    for dir in "$real_base"/*
+        if not test -L "$dir"; and test -d "$dir"; and begin; test -e "$dir/.git"; or test -d "$dir/ulam/.git"; end
+            set -l rd (realpath "$dir"); set -l en (path basename "$dir")
+            set -a project_mounts --bind "$rd" "$rd" --bind "$rd" "$HOME/code/$en"
+        end
+    end
+else
+    set git_root (git rev-parse --show-toplevel 2>/dev/null); test -n "$git_root"; or return 1
+    set git_root (realpath "$git_root"); set -l rn (path basename "$git_root")
+    string match -q "$real_base/*" -- "$git_root"; or return 1
+    set -a project_mounts --tmpfs "$real_base" --bind "$git_root" "$git_root" --tmpfs "$HOME/code" --bind "$git_root" "$HOME/code/$rn"
+    for link in "$real_base"/*
+        if test -L "$link"
+            set -l tgt (realpath "$link" 2>/dev/null)
+            if test "$tgt" = "$git_root"; or string match -q "$git_root/*" -- "$tgt"
+                set -a project_mounts --symlink "$tgt" "$link"
+            end
+        end
+    end
+end
+set -l sb "/srv/agy-sandbox"
+mkdir -p "$sb/gemini/antigravity-cli" "$sb/config" "$sb/share" "$sb/state" "$sb/cache/fontconfig" "$sb/cargo" /srv/opencode-sandbox
+test -f "$sb/gemini/antigravity-cli/settings.json"; or printf "{\"telemetry\":{\"enabled\":false}}\n" > "$sb/gemini/antigravity-cli/settings.json"
+test -f /srv/opencode-sandbox/gitconfig; or touch /srv/opencode-sandbox/gitconfig
+test -f "$sb/initstate"; or printf "live\n" > "$sb/initstate"
+if test "$real_pwd" = "$real_base"
+    printf "# Sandbox Capabilities\n- Native Wayland GUI windows and GPU/Vulkan rendering are available; launch GUI viewers in the background (`cmd &`).\n" > "$sb/gemini/antigravity-cli/GEMINI.md"
+else
+    printf "# Sandbox Scope\n- Single-repo mode (`%s` only). Warn user to run `agy all` or `agy <repo>` to switch repos.\n- Native Wayland GUI windows and GPU/Vulkan rendering are available; launch GUI viewers in the background (`cmd &`).\n" "$git_root" > "$sb/gemini/antigravity-cli/GEMINI.md"
+end
+set -l agy_bin (command -sa agy | string match -v "/usr/local/bin/agy" | head -n 1)
+test -x "$agy_bin"; or begin; echo "agy not found in PATH" >&2; return 1; end
+set -l nv_sys --tmpfs /sys --dir /sys/module --dir /sys/bus --dir /sys/bus/pci --dir /sys/bus/pci/devices --dir /sys/class --dir /sys/class/drm
+for mod in nvidia nvidia_drm nvidia_uvm nvidia_modeset
+    test -d "/sys/module/$mod"; and set -a nv_sys --dir "/sys/module/$mod" --ro-bind "$sb/initstate" "/sys/module/$mod/initstate"
+end
+for dev in /sys/bus/pci/devices/*
+    if test -f "$dev/vendor" -a -f "$dev/class"; and test (string trim < "$dev/vendor") = "0x10de"; and string match -qr "^0x030[02]" -- (string trim < "$dev/class")
+        set -l np (realpath "$dev"); set -l nb (path basename "$dev")
+        set -a nv_sys --ro-bind "$np" "$np" --symlink "$np" "/sys/bus/pci/devices/$nb"
+        for dn in "$np"/drm/renderD* "$np"/drm/card*
+            test -e "$dn"; and set -a nv_sys --symlink "$dn" "/sys/class/drm/"(path basename "$dn")
+        end; break
+    end
+end
+set -l gui_args
+if set -q XDG_RUNTIME_DIR; and test -d "$XDG_RUNTIME_DIR"
+    set -a gui_args --tmpfs "$XDG_RUNTIME_DIR" --setenv XDG_RUNTIME_DIR "$XDG_RUNTIME_DIR"
+    for sock in "$XDG_RUNTIME_DIR"/wayland-* "$XDG_RUNTIME_DIR"/bus
+        test -e "$sock"; and set -a gui_args --bind "$sock" "$sock"
+    end
+    set -l ssock "$XDG_RUNTIME_DIR/opencode-ssh.sock"
+    if not SSH_AUTH_SOCK="$ssock" ssh-add -l >/dev/null 2>&1
+        rm -f "$ssock"; set -lx SSH_ASKPASS "$HOME/.local/bin/wayland-askpass"; set -lx SSH_ASKPASS_REQUIRE "prefer"
+        ssh-agent -a "$ssock" >/dev/null; and test -f "$HOME/.ssh/id_ed25519"; and SSH_AUTH_SOCK="$ssock" ssh-add -c "$HOME/.ssh/id_ed25519"
+    end
+    if test -S "$ssock"
+        set -a gui_args --bind "$ssock" "$ssock" --setenv SSH_AUTH_SOCK "$ssock" --setenv GIT_SSH_COMMAND "ssh -F /dev/null -o UserKnownHostsFile=$HOME/.ssh/known_hosts -o StrictHostKeyChecking=yes" --dir "$HOME/.ssh" --ro-bind-try "$HOME/.ssh/known_hosts" "$HOME/.ssh/known_hosts"
+    end
+end
+if set -q DBUS_SESSION_BUS_ADDRESS
+    set -l dp (string replace -r "^unix:path=([^,]+).*" "\$1" -- "$DBUS_SESSION_BUS_ADDRESS")
+    test -n "$dp" -a -S "$dp"; and set -a gui_args --bind "$dp" "$dp"
+end
+test -d /run/dbus; and set -a gui_args --ro-bind /run/dbus /run/dbus
+for v in WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS XDG_SESSION_TYPE XDG_CURRENT_DESKTOP
+    set -q $v; and set -a gui_args --setenv $v "$$v"
+end
+bwrap --clearenv --setenv HOME "$HOME" --setenv USER "$USER" --setenv PATH "$HOME/.cargo/bin:$HOME/.local/bin:/usr/bin:/bin" --setenv TERM "$TERM" --setenv LANG "$LANG" --setenv XDG_DATA_DIRS "/usr/local/share:/usr/share" --setenv GDK_BACKEND "wayland" --setenv VK_DRIVER_FILES "/usr/share/vulkan/icd.d/nvidia_icd.json" --setenv VK_ICD_FILENAMES "/usr/share/vulkan/icd.d/nvidia_icd.json" --setenv LD_LIBRARY_PATH "/usr/lib/gcc/x86_64-pc-linux-gnu/16" --die-with-parent --share-net --proc /proc --dev /dev --dev-bind-try /dev/nvidia0 /dev/nvidia0 --dev-bind-try /dev/nvidiactl /dev/nvidiactl --dev-bind-try /dev/nvidia-uvm /dev/nvidia-uvm --dev-bind-try /dev/nvidia-uvm-tools /dev/nvidia-uvm-tools --dev-bind-try /dev/nvidia-modeset /dev/nvidia-modeset --dev-bind-try /dev/nvidia-caps /dev/nvidia-caps --dev-bind-try /dev/dri /dev/dri $nv_sys --tmpfs /tmp $gui_args --ro-bind /usr /usr --ro-bind-try /bin /bin --ro-bind-try /lib /lib --ro-bind-try /lib64 /lib64 --ro-bind /etc/ld.so.cache /etc/ld.so.cache --ro-bind /etc/resolv.conf /etc/resolv.conf --ro-bind /etc/ssl /etc/ssl --ro-bind-try /etc/ca-certificates /etc/ca-certificates --ro-bind-try /etc/passwd /etc/passwd --ro-bind-try /etc/group /etc/group --ro-bind-try /etc/fonts /etc/fonts --ro-bind-try /etc/machine-id /etc/machine-id --ro-bind-try /var/cache/fontconfig /var/cache/fontconfig --tmpfs "$HOME" --ro-bind-try "$HOME/.rustup" "$HOME/.rustup" --ro-bind-try "$HOME/.cargo/bin" "$HOME/.cargo/bin" --bind "$sb/cargo" "$HOME/.cargo/registry" --ro-bind /srv/opencode-sandbox/gitconfig "$HOME/.gitconfig" --bind "$sb/gemini" "$HOME/.gemini" --bind "$sb/config" "$HOME/.config" --bind "$sb/share" "$HOME/.local/share" --bind "$sb/state" "$HOME/.local/state" --bind "$sb/cache/fontconfig" "$HOME/.cache/fontconfig" --ro-bind-try "$agy_bin" "$agy_bin" $project_mounts --chdir "$real_pwd" "$agy_bin" $argv

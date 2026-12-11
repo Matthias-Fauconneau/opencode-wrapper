@@ -318,7 +318,7 @@ $bwrap_prefix bwrap \
     --clearenv \
     --setenv HOME "$HOME" \
     --setenv USER "$USER" \
-    --setenv PATH "$HOME/.cargo/bin:/usr/bin:/bin" \
+    --setenv PATH "$HOME/.cargo/bin:$HOME/.local/bin:/usr/bin:/bin" \
     --setenv TERM "$TERM" \
     --setenv LANG "$LANG" \
     --setenv XDG_DATA_DIRS "/usr/local/share:/usr/share" \
@@ -371,6 +371,7 @@ $bwrap_prefix bwrap \
     --tmpfs "$HOME" \
     --ro-bind-try "$HOME/.rustup" "$HOME/.rustup" \
     --ro-bind-try "$HOME/.cargo/bin" "$HOME/.cargo/bin" \
+    --bind "/srv/opencode-sandbox/local-bin" "$HOME/.local/bin" \
     --bind "$sandbox_root/cargo" "$HOME/.cargo/registry" \
     --ro-bind "$sandbox_root/gitconfig" "$HOME/.gitconfig" \
     --bind "$sandbox_root/config/opencode" "$HOME/.config/opencode" \
