@@ -1,6 +1,6 @@
 #!/usr/bin/env fish
 if test "$SSH_ASKPASS_PROMPT" = "confirm"; or string match -q -i -r "(allow use of key|yes/no|confirm)" -- "$argv[1]"
-    set -l reason (python3 -c 'import os, glob, html, re
+    set -l msg (python3 -c 'import os, glob, html
 out = []
 uid = os.getuid()
 me = os.getpid()
@@ -13,7 +13,6 @@ for p in glob.glob("/proc/[0-9]*"):
         cwd = os.readlink(p + "/cwd")
         full = " ".join(args)
         action = "PUSH (write)" if "git-receive-pack" in full else ("FETCH / PULL (read)" if "git-upload-pack" in full else "SSH session")
-        # Keep only host and remote git command (strip -F / -o flags)
         short_args = []
         skip = False
         for a in args[1:]:
@@ -25,10 +24,8 @@ for p in glob.glob("/proc/[0-9]*"):
         out.append(f"Action: {action}\nDirectory: {cwd}\nTarget: {target}")
     except Exception:
         pass
-print(html.escape("\n---\n".join(out) if out else "Unknown SSH client"))')
-    set -l short_prompt (printf "%s" "$argv[1]" | sed -E "s/ Key fingerprint SHA256:[^.]+\.//; s/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g")
-    set -l msg (printf "%s\n\n%s" "$short_prompt" "$reason")
-    zenity --question --title="OpenCode SSH Confirmation" --width=520 --text="$msg"
+print(html.escape("\n---\n".join(out) if out else "Allow SSH key usage?"))')
+    zenity --question --title="OpenCode SSH" --width=460 --text="$msg"
 else
-    zenity --password --title="SSH Passphrase" --width=420 --text="$argv[1]"
+    zenity --password --title="SSH Passphrase" --width=400 --text="$argv[1]"
 end
