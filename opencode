@@ -262,6 +262,13 @@ end
 if test -d /run/dbus
     set -a gui_args --ro-bind /run/dbus /run/dbus
 end
+if set -q SSH_AUTH_SOCK; and test -S "$SSH_AUTH_SOCK"
+    set -a gui_args --bind "$SSH_AUTH_SOCK" "$SSH_AUTH_SOCK"
+    set -a gui_args --setenv SSH_AUTH_SOCK "$SSH_AUTH_SOCK"
+    set -a gui_args --ro-bind-try /etc/ssh /etc/ssh
+    set -a gui_args --dir "$HOME/.ssh"
+    set -a gui_args --ro-bind-try "$HOME/.ssh/known_hosts" "$HOME/.ssh/known_hosts"
+end
 for var in WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS XDG_SESSION_TYPE XDG_CURRENT_DESKTOP
     if set -q $var
         set -a gui_args --setenv $var "$$var"
