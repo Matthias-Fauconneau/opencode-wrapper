@@ -301,7 +301,7 @@ if test "$target_cmd" = "opencode-desktop"
     set bwrap_prefix setsid -f
 else if test "$target_cmd" = "opencode"; and test (count $argv) -ge 1; and test "$argv[1]" = "serve"
     set opencode_bin "/usr/bin/fish"
-    set argv -c "/usr/bin/opencode service set port 4096 >/dev/null 2>&1; /usr/bin/opencode service start && exec sleep infinity"
+    set argv -c "/usr/bin/opencode service start && exec sleep infinity"
     set bwrap_prefix setsid -f
     setsid -f /srv/opencode-sandbox/bin/opencode-proxy >/dev/null 2>&1
     setsid -f /usr/bin/fish -c '
