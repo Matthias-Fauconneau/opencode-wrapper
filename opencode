@@ -276,7 +276,7 @@ if set -q XDG_RUNTIME_DIR; and test -d "$XDG_RUNTIME_DIR"
     if test -S "$sandbox_ssh_sock"
         set -a gui_args --bind "$sandbox_ssh_sock" "$sandbox_ssh_sock"
         set -a gui_args --setenv SSH_AUTH_SOCK "$sandbox_ssh_sock"
-        set -a gui_args --ro-bind-try /etc/ssh /etc/ssh
+        set -a gui_args --setenv GIT_SSH_COMMAND "ssh -F /dev/null -o UserKnownHostsFile=$HOME/.ssh/known_hosts -o StrictHostKeyChecking=yes"
         set -a gui_args --dir "$HOME/.ssh"
         set -a gui_args --ro-bind-try "$HOME/.ssh/known_hosts" "$HOME/.ssh/known_hosts"
     end
