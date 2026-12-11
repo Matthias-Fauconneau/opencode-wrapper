@@ -10,6 +10,7 @@ A Bubblewrap (`bwrap`) wrapper for **OpenCode** (`opencode` CLI, headless web se
   - `opencode all` \u2014 mounts `/srv/code` read-only with every child Git repository bound read-write.
 - **Instant detached web server (`~0.2s`):** `opencode <project>` or `opencode all` stops any lingering server, launches `opencode service` in the background (`setsid -f`) on port `4096`, runs `opencode pair`, and opens the pairing URL in your browser via `xdg-open`.
 - **Persistent state outside `$HOME`:** Stores configuration, SQLite session database (`opencode.db`), logs, and a static `OPENCODE_SERVER_PASSWORD` under `/srv/opencode-sandbox`.
+- **Persistent shared `/tmp` & writable `~/.local/bin`:** Binds `/srv/opencode-sandbox/tmp` over `/tmp` and `/srv/opencode-sandbox/local-bin` over `~/.local/bin` so scratch files and locally built binaries persist across restarts without exposing host `/tmp` or `~/.local/bin`.
 - **Pure Wayland + NVIDIA support:** Exposes Wayland/D-Bus sockets and synthetic `/sys` + `/dev/nvidia*` nodes without X11/XWayland. Agents can launch interactive Wayland GUI viewers (e.g., `glbviewer`) in the background (`cmd &`) or serve rendered images via a temporary `localhost` HTTP server for inline web UI previews.
 
 ## Prerequisites
@@ -94,4 +95,4 @@ To let OpenCode run `git fetch` or `git push` over SSH without exposing your unc
 ## Directory Layout
 
 - `/srv/code/` \u2014 Allowed workspace root containing Git repositories
-- `/srv/opencode-sandbox/` \u2014 Persistent sandbox storage (`config/`, `share/`, `state/`, `cache/`, `gitconfig`, `server_password`)
+- `/srv/opencode-sandbox/` \u2014 Persistent sandbox storage (`config/`, `share/`, `state/`, `cache/`, `tmp/`, `local-bin/`, `gitconfig`, `server_password`)
