@@ -23,8 +23,9 @@ for p in glob.glob("/proc/[0-9]*"):
     except Exception:
         pass
 print("\n---\n".join(out) if out else "Allow SSH key usage?")' | string collect)
-    set -l choice (notify-send -u critical -a "OpenCode SSH" --wait --action="yes=Allow" --action="no=Deny" "SSH Key Confirmation" "$msg" 2>/dev/null)
-    test "$choice" = "yes"
+    set -l body (printf "%s\n\n[Left-click: Allow | Right-click: Deny]" "$msg")
+    set -l choice (notify-send -u critical -a "OpenCode SSH" --wait --action="default=Allow" "OpenCode SSH" "$body" 2>/dev/null)
+    test "$choice" = "default"
 else if string match -q "Enter passphrase for *" -- "$argv[1]"
     zenity --password --title="SSH Passphrase" --text="$argv[1]"
 else
