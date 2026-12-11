@@ -23,10 +23,19 @@ for p in glob.glob("/proc/[0-9]*"):
     except Exception:
         pass
 print(html.escape("\n---\n".join(out) if out else "Allow SSH key usage?"))' | string collect)
-    if type -q notify-send
-        notify-send -u critical -a "OpenCode SSH" "SSH Key Confirmation" "$msg" >/dev/null 2>&1 &
+    set -l was_fullscreen 0
+    if type -q niri
+        if niri msg -j focused-window 2>/dev/null | grep -q "\"is_fullscreen\":true"
+            set was_fullscreen 1
+            niri msg action fullscreen-window >/dev/null 2>&1
+        end
     end
     zenity --question --title="OpenCode SSH" --no-wrap --text="$msg"
+    set -l rc $status
+    if test "$was_fullscreen" -eq 1
+        niri msg action fullscreen-window >/dev/null 2>&1
+    end
+    exit $rc
 else if string match -q "Enter passphrase for *" -- "$argv[1]"
     zenity --password --title="SSH Passphrase" --text="$argv[1]"
 else
