@@ -262,12 +262,22 @@ end
 if test -d /run/dbus
     set -a gui_args --ro-bind /run/dbus /run/dbus
 end
-if set -q SSH_AUTH_SOCK; and test -S "$SSH_AUTH_SOCK"
-    set -a gui_args --bind "$SSH_AUTH_SOCK" "$SSH_AUTH_SOCK"
-    set -a gui_args --setenv SSH_AUTH_SOCK "$SSH_AUTH_SOCK"
-    set -a gui_args --ro-bind-try /etc/ssh /etc/ssh
-    set -a gui_args --dir "$HOME/.ssh"
-    set -a gui_args --ro-bind-try "$HOME/.ssh/known_hosts" "$HOME/.ssh/known_hosts"
+if set -q XDG_RUNTIME_DIR; and test -d "$XDG_RUNTIME_DIR"
+    set -l sandbox_ssh_sock "$XDG_RUNTIME_DIR/opencode-ssh.sock"
+    if not SSH_AUTH_SOCK="$sandbox_ssh_sock" ssh-add -l >/dev/null 2>&1
+        rm -f "$sandbox_ssh_sock"
+        ssh-agent -a "$sandbox_ssh_sock" >/dev/null
+        if test -f "$HOME/.ssh/id_ed25519"
+            SSH_AUTH_SOCK="$sandbox_ssh_sock" ssh-add -c "$HOME/.ssh/id_ed25519"
+        end
+    end
+    if test -S "$sandbox_ssh_sock"
+        set -a gui_args --bind "$sandbox_ssh_sock" "$sandbox_ssh_sock"
+        set -a gui_args --setenv SSH_AUTH_SOCK "$sandbox_ssh_sock"
+        set -a gui_args --ro-bind-try /etc/ssh /etc/ssh
+        set -a gui_args --dir "$HOME/.ssh"
+        set -a gui_args --ro-bind-try "$HOME/.ssh/known_hosts" "$HOME/.ssh/known_hosts"
+    end
 end
 for var in WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS XDG_SESSION_TYPE XDG_CURRENT_DESKTOP
     if set -q $var
