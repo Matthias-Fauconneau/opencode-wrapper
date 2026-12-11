@@ -295,7 +295,9 @@ end
 
 # 9. Run bwrap (pure Wayland, real $HOME/code & /srv/code directories)
 set -l bwrap_prefix
-if test "$target_cmd" = "opencode"; and test (count $argv) -ge 1; and test "$argv[1]" = "serve"
+if test "$target_cmd" = "opencode-desktop"
+    set bwrap_prefix setsid -f
+else if test "$target_cmd" = "opencode"; and test (count $argv) -ge 1; and test "$argv[1]" = "serve"
     set opencode_bin "/usr/bin/fish"
     set argv -c "/usr/bin/opencode service start && exec sleep infinity"
     set bwrap_prefix setsid -f
@@ -389,10 +391,7 @@ env $bwrap_prefix bwrap \
 
 set -l exit_code $status
 
-# 10. Stop background opencode server when opencode-desktop exits
-if test "$target_cmd" = "opencode-desktop"
-    stop_opencode
-end
+# 10. Background GUI/server detached via setsid -f
 
 return $exit_code
 
