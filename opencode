@@ -248,7 +248,7 @@ if test -n "$nv_pci_path"
     end
 end
 
-# 8. Pure Wayland & D-Bus runtime mounts & env vars (zero X11, mounted AFTER --tmpfs /tmp)
+# 8. Pure Wayland & D-Bus runtime mounts & env vars (zero X11, mounted AFTER --bind /srv/opencode-sandbox/tmp /tmp)
 set -l gui_args
 if set -q XDG_RUNTIME_DIR; and test -d "$XDG_RUNTIME_DIR"
     set -a gui_args --tmpfs "$XDG_RUNTIME_DIR"
