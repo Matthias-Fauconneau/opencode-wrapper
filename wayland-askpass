@@ -1,19 +1,24 @@
 #!/usr/bin/env fish
 if test "$SSH_ASKPASS_PROMPT" = "confirm"; or string match -q -i -r "(allow use of key|yes/no|confirm)" -- "$argv[1]"
-    set -l reason (python3 -c 'import os, glob
+    set -l reason (python3 -c 'import os, glob, html
 out = []
 uid = os.getuid()
+me = os.getpid()
 for p in glob.glob("/proc/[0-9]*"):
     try:
-        if os.stat(p).st_uid != uid: continue
-        cmd = open(p + "/cmdline", "rb").read().replace(b"\x00", b" ").decode("utf-8", "replace").strip()
-        if cmd.startswith("ssh ") or "/ssh " in cmd:
-            cwd = os.readlink(p + "/cwd")
-            out.append(f"Command: {cmd}\nDirectory: {cwd}")
+        pid = int(os.path.basename(p))
+        if pid == me or os.stat(p).st_uid != uid: continue
+        args = [a.decode("utf-8", "replace") for a in open(p + "/cmdline", "rb").read().split(b"\x00") if a]
+        if not args or os.path.basename(args[0]) != "ssh": continue
+        cmd = " ".join(args)
+        cwd = os.readlink(p + "/cwd")
+        action = "PUSH (write)" if "git-receive-pack" in cmd else ("FETCH / PULL (read)" if "git-upload-pack" in cmd else "SSH session")
+        out.append(f"Action: {action}\nDirectory: {cwd}\nCommand: {cmd}")
     except Exception:
         pass
-print("\n---\n".join(out) if out else "Unknown SSH client")')
-    set -l msg (printf "%s\n\nTriggered by:\n%s" "$argv[1]" "$reason")
+print(html.escape("\n---\n".join(out) if out else "Unknown SSH client"))')
+    set -l prompt_escaped (printf "%s" "$argv[1]" | sed "s/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g")
+    set -l msg (printf "%s\n\n%s" "$prompt_escaped" "$reason")
     zenity --question --title="OpenCode SSH Key Confirmation" --text="$msg" --no-wrap
 else
     zenity --password --title="SSH Passphrase" --text="$argv[1]"
