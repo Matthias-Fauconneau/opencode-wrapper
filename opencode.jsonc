@@ -1,5 +1,8 @@
 {
   "default_agent": "qwen4-local",
+  "compaction": {
+    "auto": false
+  },
   "providers": {
     "lmstudio": {
       "settings": {
@@ -34,7 +37,6 @@
       ]
     },
     "compaction": {
-      "model": "lmstudio/qwen/qwen4-35b-a3b",
       "system": "Summarize the conversation concisely in under 200 words. List only modified files, key decisions, and next steps.",
       "permissions": [
         { "action": "*", "resource": "*", "effect": "deny" }

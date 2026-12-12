@@ -55,7 +55,7 @@ set -l allowed_base "/srv/code"
 if test (count $argv) -eq 0; and test "$PWD" != "$allowed_base"; and not string match -q "$allowed_base/*" -- "$PWD"
     set argv all
 end
-if test (count $argv) -gt 0; and test "$argv[1]" = "all"
+if test (count $argv) -gt 0; and begin; test "$argv[1]" = "all"; or test "$argv[1]" = "web"; end
     cd "$allowed_base"; or return 1
     set argv $argv[2..-1]
     if test (count $argv) -eq 0
@@ -388,6 +388,7 @@ env $bwrap_prefix bwrap \
     --ro-bind "$sandbox_root/gitconfig" "$HOME/.gitconfig" \
     --bind "$sandbox_root/config/opencode" "$HOME/.config/opencode" \
     --ro-bind-try "/srv/code/opencode-wrapper/opencode.jsonc" "$HOME/.config/opencode/opencode.jsonc" \
+    --ro-bind-try "/srv/code/opencode-wrapper/plugins/local-qwen-tweaks.js" "$HOME/.config/opencode/plugins/local-qwen-tweaks.js" \
     --bind "$sandbox_root/config/ai.opencode.desktop" "$HOME/.config/ai.opencode.desktop" \
     --bind "$sandbox_root/config/opencode-desktop" "$HOME/.config/opencode-desktop" \
     --bind "$sandbox_root/share/opencode" "$HOME/.local/share/opencode" \
