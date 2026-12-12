@@ -1,8 +1,5 @@
 {
   "default_agent": "qwen4-local",
-  "compaction": {
-    "auto": false
-  },
   "providers": {
     "lmstudio": {
       "settings": {
@@ -24,7 +21,7 @@
     "qwen4-local": {
       "mode": "primary",
       "model": "lmstudio/qwen/qwen4-35b-a3b",
-      "system": "You are a concise coding assistant. Modify files directly and keep explanations brief.",
+      "system": "You are a concise coding assistant on an 8K context window. Do not run exploratory ls loops—inspect specific slices with bash (`sed -n 'START,ENDp'`, `rg`, `rg --files`), use `read` only for images, and edit files directly with `edit`. Keep explanations brief.",
       "permissions": [
         { "action": "webfetch", "resource": "*", "effect": "deny" },
         { "action": "websearch", "resource": "*", "effect": "deny" },
@@ -33,7 +30,13 @@
         { "action": "lsp", "resource": "*", "effect": "deny" },
         { "action": "question", "resource": "*", "effect": "deny" },
         { "action": "skill", "resource": "*", "effect": "deny" },
-        { "action": "apply_patch", "resource": "*", "effect": "deny" }
+        { "action": "apply_patch", "resource": "*", "effect": "deny" },
+        { "action": "read", "resource": "*", "effect": "deny" },
+        { "action": "grep", "resource": "*", "effect": "deny" },
+        { "action": "glob", "resource": "*", "effect": "deny" },
+        { "action": "write", "resource": "*", "effect": "deny" },
+        { "action": "read", "resource": "*.png", "effect": "allow" },
+        { "action": "doom_loop", "resource": "*", "effect": "deny" }
       ]
     },
     "compaction": {
