@@ -38,7 +38,7 @@
     },
     // Prevent compaction from burning output tokens on <think> blocks
     "compaction": {
-      "system": "Summarize the conversation concisely in under 400 words. List only modified files, key decisions, and next steps.",
+      "system": "Summarize the conversation concisely in under 250 words. List only modified files, key decisions, and next steps. /no_think",
       "options": {
         "reasoningEffort": "off"
       }
