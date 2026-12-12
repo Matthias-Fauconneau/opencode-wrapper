@@ -1,11 +1,47 @@
 {
-  "$schema": "https://opencode.ai",
+  "default_agent": "qwen4-local",
   "providers": {
     "lmstudio": {
       "settings": {
         "baseURL": "{env:LM_STUDIO_API_BASE}",
         "apiKey": "{env:LM_STUDIO_API_KEY}"
       },
+	"models": {
+	  "qwen/qwen4-35b-a3b": {
+	    "name": "Qwen4 35B A3B",
+	    "limit": {
+			"context": 8192, "output": 2048 // until fixed
+	      	//"context": 32768, "output": 4096
+	    }
+	  }
+	}
     }
+  },
+  "agents": {
+    "qwen4-local": {
+      "mode": "primary",
+      "model": "lmstudio/qwen/qwen4-35b-a3b",
+      "system": "You are a concise coding assistant. Modify files directly and keep explanations brief.",
+      "options": {
+        "reasoningEffort": "low"
+      },
+      "permissions": [
+        { "action": "webfetch", "resource": "*", "effect": "deny" },
+        { "action": "websearch", "resource": "*", "effect": "deny" },
+        { "action": "todowrite", "resource": "*", "effect": "deny" },
+        { "action": "task", "resource": "*", "effect": "deny" },
+        { "action": "lsp", "resource": "*", "effect": "deny" },
+        { "action": "question", "resource": "*", "effect": "deny" },
+        { "action": "skill", "resource": "*", "effect": "deny" },
+        { "action": "apply_patch", "resource": "*", "effect": "deny" }
+      ]
+    },
+    // Prevent compaction from burning output tokens on <think> blocks
+    "compaction": {
+      "system": "Summarize the conversation concisely in under 400 words. List only modified files, key decisions, and next steps.",
+      "options": {
+        "reasoningEffort": "off"
+      }
+	}
   }
 }
