@@ -6,15 +6,15 @@
         "baseURL": "{env:LM_STUDIO_API_BASE}",
         "apiKey": "{env:LM_STUDIO_API_KEY}"
       },
-	"models": {
-	  "qwen/qwen4-35b-a3b": {
-	    "name": "Qwen4 35B A3B",
-	    "limit": {
-			"context": 8192, "output": 2048 // until fixed
-	      	//"context": 32768, "output": 4096
-	    }
-	  }
-	}
+      "models": {
+        "qwen/qwen4-35b-a3b": {
+          "name": "Qwen4 35B A3B",
+          "limit": {
+            "context": 8192, // change to 32768 once LM Studio is updated
+            "output": 2048
+          }
+        }
+      }
     }
   },
   "agents": {
@@ -22,9 +22,6 @@
       "mode": "primary",
       "model": "lmstudio/qwen/qwen4-35b-a3b",
       "system": "You are a concise coding assistant. Modify files directly and keep explanations brief.",
-      "options": {
-        "reasoningEffort": "low"
-      },
       "permissions": [
         { "action": "webfetch", "resource": "*", "effect": "deny" },
         { "action": "websearch", "resource": "*", "effect": "deny" },
@@ -36,12 +33,13 @@
         { "action": "apply_patch", "resource": "*", "effect": "deny" }
       ]
     },
-    // Prevent compaction from burning output tokens on <think> blocks
     "compaction": {
-      "system": "Summarize the conversation concisely in under 250 words. List only modified files, key decisions, and next steps. /no_think",
-      "options": {
-        "reasoningEffort": "off"
-      }
-	}
+      "model": "lmstudio/qwen/qwen4-35b-a3b",
+      "system": "Summarize the conversation concisely in under 200 words. List only modified files, key decisions, and next steps.",
+      "permissions": [
+        { "action": "*", "resource": "*", "effect": "deny" }
+      ]
+    }
   }
 }
+
