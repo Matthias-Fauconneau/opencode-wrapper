@@ -1,5 +1,5 @@
 {
-  "default_agent": "qwen4-local",
+  "default_agent": "build",
   "providers": {
     "lmstudio": {
       "settings": {
@@ -11,7 +11,7 @@
           "name": "Qwen4 35B A3B",
           "limit": {
             "context": 8192, // change to 32768 once LM Studio is updated
-            "output": 2048
+            "output": 1024
           }
         }
       }

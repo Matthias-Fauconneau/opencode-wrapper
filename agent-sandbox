@@ -1,0 +1,457 @@
+#!/usr/bin/env fish
+
+set -l invoked_as (path basename (status current-filename))
+set -l allowed_base "/srv/code"
+set -l opencode_sb "/srv/opencode-sandbox"
+
+# 1. Fast-paths & lifecycle subcommands specific to `opencode`
+if test "$invoked_as" = "opencode"
+    if contains -- "pair" $argv
+        set -l server_pass ""
+        if test -f "$opencode_sb/server_password"
+            set server_pass (string trim < "$opencode_sb/server_password")
+        end
+        set -l pair_out (
+            HOME="$opencode_sb/share" \
+            XDG_DATA_HOME="$opencode_sb/share" \
+            XDG_CONFIG_HOME="$opencode_sb/config" \
+            XDG_STATE_HOME="$opencode_sb/state" \
+            OPENCODE_SERVER_PASSWORD="$server_pass" \
+            /usr/bin/opencode pair
+        )
+        printf "%s\n" $pair_out | string replace ":4096" ":4097"
+        exit $status
+    end
+
+    if contains -- "plugin" $argv
+        set -l plugin_idx (contains -i -- "plugin" $argv)
+        set -l plugin_args $argv[$plugin_idx..-1]
+        HOME="$opencode_sb/share" \
+        XDG_DATA_HOME="$opencode_sb/share" \
+        XDG_CONFIG_HOME="$opencode_sb/config" \
+        XDG_STATE_HOME="$opencode_sb/state" \
+        /usr/bin/opencode $plugin_args
+        exit $status
+    end
+
+    function stop_opencode
+        pkill -u "$USER" -x opencode-proxy 2>/dev/null
+        if pgrep -u "$USER" -x opencode >/dev/null 2>&1
+            if test -x "/usr/bin/opencode"
+                HOME="$opencode_sb/share" /usr/bin/opencode service stop 2>/dev/null
+            end
+        end
+        pkill -TERM -u "$USER" -f "opencode service start && exec sleep infinity" 2>/dev/null
+        set -l pids (pgrep -u "$USER" -x opencode 2>/dev/null | string match -v "$fish_pid")
+        if test (count $pids) -gt 0
+            kill -TERM $pids 2>/dev/null
+            for i in (seq 1 20)
+                set pids (pgrep -u "$USER" -x opencode 2>/dev/null | string match -v "$fish_pid")
+                test (count $pids) -eq 0; and break
+                sleep 0.1
+            end
+        end
+    end
+
+    if test (count $argv) -eq 1; and test "$argv[1]" = "stop"
+        stop_opencode
+        exit 0
+    end
+
+    if contains -- "serve" $argv; or begin
+        test (count $argv) -eq 1; and begin
+            test "$argv[1]" = "all"; or test -d "$allowed_base/$argv[1]"
+        end
+    end
+        stop_opencode
+    end
+
+    # Bare `opencode` outside /srv/code -> `all`
+    if test (count $argv) -eq 0; and test "$PWD" != "$allowed_base"; and not string match -q "$allowed_base/*" -- "$PWD"
+        set argv all
+    end
+end
+
+# 2. Optional workspace shorthand (`all`, `web`, or `<project>`)
+if test (count $argv) -gt 0; and begin
+    test "$argv[1]" = "all"
+    or begin; test "$invoked_as" = "opencode"; and test "$argv[1]" = "web"; end
+end
+    cd "$allowed_base"; or return 1
+    set argv $argv[2..-1]
+    if test "$invoked_as" = "opencode"
+        if test (count $argv) -eq 0
+            set argv serve
+        else if test "$argv[1]" = "tui"
+            set argv $argv[2..-1]
+        end
+    end
+else if test (count $argv) -gt 0
+    and test -d "$allowed_base/$argv[1]"
+    and test "$argv[1]" != "$invoked_as"
+    and test "$argv[1]" != "opencode-desktop"
+    cd "$allowed_base/$argv[1]"; or return 1
+    set argv $argv[2..-1]
+    if test "$invoked_as" = "opencode"
+        if test (count $argv) -eq 0
+            set argv serve
+        else if test "$argv[1]" = "tui"
+            set argv $argv[2..-1]
+        end
+    end
+end
+
+# 3. Validate workspace directory
+if not test -d "$allowed_base"
+    echo "Refusing to start: $allowed_base does not exist." >&2
+    return 1
+end
+
+set -l real_base (realpath "$allowed_base")
+set -l real_pwd (realpath "$PWD")
+
+if test "$real_pwd" != "$real_base"; and not string match -q "$real_base/*" -- "$real_pwd"
+    echo "Refusing to start sandbox outside $real_base (current: $real_pwd)." >&2
+    return 1
+end
+
+# 4. Build project mounts at BOTH /srv/code and $HOME/code
+set -l project_mounts
+set -l git_root ""
+
+if test "$real_pwd" = "$real_base"
+    set -a project_mounts --ro-bind "$real_base" "$real_base" --ro-bind "$real_base" "$HOME/code"
+    for dir in "$real_base"/*
+        if not test -L "$dir"; and test -d "$dir"
+            and begin; test -e "$dir/.git"; or test -d "$dir/ulam/.git"; end
+            set -l real_dir (realpath "$dir")
+            set -l entry_name (path basename "$dir")
+            set -a project_mounts --bind "$real_dir" "$real_dir" --bind "$real_dir" "$HOME/code/$entry_name"
+        end
+    end
+else
+    set git_root (git rev-parse --show-toplevel 2>/dev/null)
+    if test -z "$git_root"
+        echo "Refusing to start sandbox outside a git repository (no .git found)." >&2
+        return 1
+    end
+    set git_root (realpath "$git_root")
+    set -l repo_name (path basename "$git_root")
+
+    if not string match -q "$real_base/*" -- "$git_root"
+        echo "Refusing to start: git root ($git_root) is outside $real_base." >&2
+        return 1
+    end
+
+    set -a project_mounts \
+        --tmpfs "$real_base" --bind "$git_root" "$git_root" \
+        --tmpfs "$HOME/code" --bind "$git_root" "$HOME/code/$repo_name"
+
+    for link in "$real_base"/*
+        if test -L "$link"
+            set -l target (realpath "$link" 2>/dev/null)
+            if test "$target" = "$git_root"; or string match -q "$git_root/*" -- "$target"
+                set -a project_mounts --symlink "$target" "$link"
+            end
+        end
+    end
+end
+
+# 5. Shared host state & agent-specific sandbox state
+mkdir -p "$opencode_sb/tmp"
+if not test -f "$opencode_sb/gitconfig"
+    touch "$opencode_sb/gitconfig"
+end
+
+set -l sb_root
+set -l instruction_file
+set -l agent_mounts
+set -l agent_env
+set -l target_cmd "$invoked_as"
+set -l server_pass ""
+
+if test "$invoked_as" = "opencode"
+    set sb_root "$opencode_sb"
+    set instruction_file "$sb_root/config/opencode/AGENTS.md"
+    mkdir -p "$sb_root/config/opencode" \
+             "$sb_root/share/opencode/media" \
+             "$sb_root/share/ai.opencode.desktop" \
+             "$sb_root/config/ai.opencode.desktop" \
+             "$sb_root/share/opencode-desktop" \
+             "$sb_root/config/opencode-desktop" \
+             "$sb_root/state/opencode" \
+             "$sb_root/cache/fontconfig" \
+             "$sb_root/cargo"
+
+    if not test -f "$sb_root/server_password"
+        openssl rand -base64 24 > "$sb_root/server_password"
+        chmod 600 "$sb_root/server_password"
+    end
+    set server_pass (string trim < "$sb_root/server_password")
+
+    if test -f "$sb_root/share/opencode/opencode.db"; and type -q sqlite3
+        sqlite3 "$sb_root/share/opencode/opencode.db" "
+            UPDATE session_v2 SET directory = replace(directory, '$HOME/code', '$real_base') WHERE directory LIKE '$HOME/code%';
+            DELETE FROM session_v2 WHERE directory LIKE '/home/%';
+            UPDATE project SET worktree = replace(worktree, '$HOME/code', '$real_base') WHERE worktree LIKE '$HOME/code%';
+            DELETE FROM project WHERE worktree LIKE '/home/%';
+        " 2>/dev/null
+    end
+
+    if test (count $argv) -gt 0
+        set -l first_arg (path basename "$argv[1]")
+        if test "$first_arg" = "opencode-desktop" -o "$first_arg" = "opencode"
+            set target_cmd "$first_arg"
+            set argv $argv[2..-1]
+        end
+    end
+
+    if test "$target_cmd" = "opencode"; and test (count $argv) -ge 1; and test "$argv[1]" = "serve"
+        if not contains -- "--port" $argv; and not contains -- "-p" $argv
+            set -a argv --port 4096
+        end
+    end
+
+    set agent_mounts \
+        --bind "$sb_root/local-bin" "$HOME/.local/bin" \
+        --bind "$sb_root/cargo" "$HOME/.cargo/registry" \
+        --bind "$sb_root/config/opencode" "$HOME/.config/opencode" \
+        --ro-bind-try "/srv/code/opencode-wrapper/opencode.jsonc" "$HOME/.config/opencode/opencode.jsonc" \
+        --ro-bind-try "/srv/code/opencode-wrapper/plugins/local-qwen-tweaks.js" "$HOME/.config/opencode/plugins/local-qwen-tweaks.js" \
+        --bind "$sb_root/config/ai.opencode.desktop" "$HOME/.config/ai.opencode.desktop" \
+        --bind "$sb_root/config/opencode-desktop" "$HOME/.config/opencode-desktop" \
+        --bind "$sb_root/share/opencode" "$HOME/.local/share/opencode" \
+        --bind "$sb_root/share/ai.opencode.desktop" "$HOME/.local/share/ai.opencode.desktop" \
+        --bind "$sb_root/share/opencode-desktop" "$HOME/.local/share/opencode-desktop" \
+        --bind "$sb_root/state/opencode" "$HOME/.local/state/opencode" \
+        --bind "$sb_root/cache/fontconfig" "$HOME/.cache/fontconfig"
+
+    set agent_env \
+        --setenv GSETTINGS_BACKEND "memory" \
+        --setenv GTK_USE_PORTAL "1" \
+        --setenv GSK_RENDERER "cairo" \
+        --setenv LIBGL_ALWAYS_SOFTWARE "1" \
+        --setenv OPENCODE_DISABLE_AUTOUPDATE "1" \
+        --setenv OPENCODE_API_KEY "$OPENCODE_API_KEY" \
+        --setenv LM_STUDIO_API_BASE "$LM_STUDIO_API_BASE" \
+        --setenv LM_STUDIO_API_KEY "$LM_STUDIO_API_KEY" \
+        --setenv OPENCODE_SERVER_PASSWORD "$server_pass" \
+        --setenv WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS "1" \
+        --setenv WEBKIT_DISABLE_DMABUF_RENDERER "1" \
+        --setenv WEBKIT_DISABLE_COMPOSITING_MODE "1" \
+        --setenv GTK_THEME "Adwaita:dark" \
+        --setenv ADW_DEBUG_COLOR_SCHEME "prefer-dark" \
+        --setenv GTK_APPLICATION_PREFER_DARK_THEME "1"
+else
+    set sb_root "/srv/agy-sandbox"
+    set instruction_file "$sb_root/gemini/antigravity-cli/GEMINI.md"
+    mkdir -p "$sb_root/gemini/antigravity-cli" \
+             "$sb_root/config" \
+             "$sb_root/share" \
+             "$sb_root/state" \
+             "$sb_root/cache/fontconfig" \
+             "$sb_root/cargo"
+
+    if not test -f "$sb_root/gemini/antigravity-cli/settings.json"
+        printf '{"telemetry":{"enabled":false}}\n' > "$sb_root/gemini/antigravity-cli/settings.json"
+    end
+
+    set agent_mounts \
+        --bind "$sb_root/cargo" "$HOME/.cargo/registry" \
+        --bind "$sb_root/gemini" "$HOME/.gemini" \
+        --bind "$sb_root/config" "$HOME/.config" \
+        --bind "$sb_root/share" "$HOME/.local/share" \
+        --bind "$sb_root/state" "$HOME/.local/state" \
+        --bind "$sb_root/cache/fontconfig" "$HOME/.cache/fontconfig"
+end
+
+# Write dynamic scope instructions for the active agent
+if test "$real_pwd" = "$real_base"
+    printf "# Sandbox Capabilities\n- Native Wayland GUI windows and GPU/Vulkan rendering are available; launch GUI viewers in the background (`cmd &`) so the bash tool does not block.\n" > "$instruction_file"
+else
+    set -l switch_hint "run `$invoked_as all` or `$invoked_as <repo>`"
+    if test "$invoked_as" = "opencode"
+        set switch_hint "run `opencode` (from outside `/srv/code`), `opencode all`, or `opencode <repo>`"
+    end
+    printf "# Sandbox Scope\n- Running in **single-repo mode** (`%s` only). Sibling repos under `/srv/code` and `~/code` are hidden—if the user asks to switch workspaces or access another repo, warn them to %s.\n- Native Wayland GUI windows and GPU/Vulkan rendering are available; launch GUI viewers in the background (`cmd &`) so the bash tool does not block.\n" "$git_root" "$switch_hint" > "$instruction_file"
+end
+
+# Resolve real target binary (skipping self/wrapper symlinks)
+set -l self_real (realpath (status current-filename))
+set -l target_bin ""
+for candidate in (command -sa "$target_cmd")
+    if test -x "$candidate"; and test (realpath "$candidate") != "$self_real"
+        set target_bin (realpath "$candidate")
+        break
+    end
+end
+if test -z "$target_bin"
+    echo "$target_cmd not found in PATH" >&2
+    return 1
+end
+
+# 6. Synthetic /sys & NVIDIA PCI/DRM mounts for Vulkan
+printf "live\n" > "$sb_root/initstate"
+set -l nv_sys_args \
+    --tmpfs /sys \
+    --dir /sys/module \
+    --dir /sys/bus \
+    --dir /sys/bus/pci \
+    --dir /sys/bus/pci/devices \
+    --dir /sys/class \
+    --dir /sys/class/drm
+
+for mod in nvidia nvidia_drm nvidia_uvm nvidia_modeset
+    if test -d "/sys/module/$mod"
+        set -a nv_sys_args \
+            --dir "/sys/module/$mod" \
+            --ro-bind "$sb_root/initstate" "/sys/module/$mod/initstate"
+    end
+end
+
+for dev in /sys/bus/pci/devices/*
+    if test -f "$dev/vendor" -a -f "$dev/class"
+        set -l vendor (string trim < "$dev/vendor")
+        set -l class (string trim < "$dev/class")
+        if test "$vendor" = "0x10de"; and string match -qr '^0x030[02]' -- "$class"
+            set -l nv_pci_path (realpath "$dev")
+            set -l nv_pci_bdf (path basename "$dev")
+            set -a nv_sys_args \
+                --ro-bind "$nv_pci_path" "$nv_pci_path" \
+                --symlink "$nv_pci_path" "/sys/bus/pci/devices/$nv_pci_bdf"
+            for drm_node in "$nv_pci_path"/drm/renderD* "$nv_pci_path"/drm/card*
+                if test -e "$drm_node"
+                    set -l drm_name (path basename "$drm_node")
+                    set -a nv_sys_args --symlink "$drm_node" "/sys/class/drm/$drm_name"
+                end
+            end
+            break
+        end
+    end
+end
+
+# 7. Pure Wayland, D-Bus & shared SSH agent forwarding
+set -l gui_args
+if set -q XDG_RUNTIME_DIR; and test -d "$XDG_RUNTIME_DIR"
+    set -a gui_args --tmpfs "$XDG_RUNTIME_DIR" --setenv XDG_RUNTIME_DIR "$XDG_RUNTIME_DIR"
+    for sock in "$XDG_RUNTIME_DIR"/wayland-* "$XDG_RUNTIME_DIR"/bus
+        if test -e "$sock"
+            set -a gui_args --bind "$sock" "$sock"
+        end
+    end
+
+    set -l sandbox_ssh_sock "$XDG_RUNTIME_DIR/opencode-ssh.sock"
+    if not SSH_AUTH_SOCK="$sandbox_ssh_sock" ssh-add -l >/dev/null 2>&1
+        rm -f "$sandbox_ssh_sock"
+        set -lx SSH_ASKPASS "$HOME/.local/bin/wayland-askpass"
+        set -lx SSH_ASKPASS_REQUIRE "prefer"
+        ssh-agent -a "$sandbox_ssh_sock" >/dev/null
+        if test -f "$HOME/.ssh/id_ed25519"
+            SSH_AUTH_SOCK="$sandbox_ssh_sock" ssh-add -c "$HOME/.ssh/id_ed25519"
+        end
+    end
+    if test -S "$sandbox_ssh_sock"
+        set -a gui_args \
+            --bind "$sandbox_ssh_sock" "$sandbox_ssh_sock" \
+            --setenv SSH_AUTH_SOCK "$sandbox_ssh_sock" \
+            --setenv GIT_SSH_COMMAND "ssh -F /dev/null -o UserKnownHostsFile=$HOME/.ssh/known_hosts -o StrictHostKeyChecking=yes" \
+            --dir "$HOME/.ssh" \
+            --ro-bind-try "$HOME/.ssh/known_hosts" "$HOME/.ssh/known_hosts"
+    end
+end
+
+if set -q DBUS_SESSION_BUS_ADDRESS
+    set -l dbus_path (string match -r -g 'unix:path=([^,]+)' -- "$DBUS_SESSION_BUS_ADDRESS" | head -n 1)
+    if test -n "$dbus_path"; and test -S "$dbus_path"
+        set -a gui_args --bind "$dbus_path" "$dbus_path"
+    end
+end
+if test -d /run/dbus
+    set -a gui_args --ro-bind /run/dbus /run/dbus
+end
+for var in WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS XDG_SESSION_TYPE XDG_CURRENT_DESKTOP
+    if set -q $var
+        set -a gui_args --setenv $var "$$var"
+    end
+end
+
+# 8. Background daemon handling for `opencode-desktop` and `opencode serve`
+set -l bwrap_prefix
+if test "$target_cmd" = "opencode-desktop"
+    set bwrap_prefix setsid -f
+else if test "$target_cmd" = "opencode"; and test (count $argv) -ge 1; and test "$argv[1]" = "serve"
+    set target_bin "/usr/bin/fish"
+    set argv -c "/usr/bin/opencode service start && exec sleep infinity"
+    set bwrap_prefix setsid -f
+    setsid -f "$opencode_sb/bin/opencode-proxy" >/dev/null 2>&1
+    setsid -f /usr/bin/fish -c '
+        for i in (seq 1 80)
+            ss -tln 2>/dev/null | grep -q ":4096 "; and ss -tln 2>/dev/null | grep -q ":4097 "; and break
+            sleep 0.05
+        end
+        sleep 0.05
+        set -l pair_out (
+            HOME="/srv/opencode-sandbox/share" \
+            XDG_DATA_HOME="/srv/opencode-sandbox/share" \
+            XDG_CONFIG_HOME="/srv/opencode-sandbox/config" \
+            XDG_STATE_HOME="/srv/opencode-sandbox/state" \
+            OPENCODE_SERVER_PASSWORD="$argv[1]" \
+            /usr/bin/opencode pair
+        )
+        set -l pair_url (printf "%s\n" $pair_out | grep -Eo "https?://[^[:space:]]+" | head -n 1 | string replace ":4096" ":4097")
+        if test -n "$pair_url"
+            xdg-open "$pair_url" >/dev/null 2>&1
+        end
+    ' "$server_pass" >/dev/null 2>&1
+end
+
+# 9. Execute bwrap
+env $bwrap_prefix bwrap \
+    --clearenv \
+    --setenv HOME "$HOME" \
+    --setenv USER "$USER" \
+    --setenv PATH "$HOME/.cargo/bin:$HOME/.local/bin:/usr/bin:/bin" \
+    --setenv TERM "$TERM" \
+    --setenv LANG "$LANG" \
+    --setenv XDG_DATA_DIRS "/usr/local/share:/usr/share" \
+    --setenv GDK_BACKEND "wayland" \
+    --setenv VK_DRIVER_FILES "/usr/share/vulkan/icd.d/nvidia_icd.json" \
+    --setenv VK_ICD_FILENAMES "/usr/share/vulkan/icd.d/nvidia_icd.json" \
+    --setenv LD_LIBRARY_PATH "/usr/lib/gcc/x86_64-pc-linux-gnu/16" \
+    $agent_env \
+    --die-with-parent \
+    --share-net \
+    --proc /proc \
+    --dev /dev \
+    --dev-bind-try /dev/nvidia0 /dev/nvidia0 \
+    --dev-bind-try /dev/nvidiactl /dev/nvidiactl \
+    --dev-bind-try /dev/nvidia-uvm /dev/nvidia-uvm \
+    --dev-bind-try /dev/nvidia-uvm-tools /dev/nvidia-uvm-tools \
+    --dev-bind-try /dev/nvidia-modeset /dev/nvidia-modeset \
+    --dev-bind-try /dev/nvidia-caps /dev/nvidia-caps \
+    --dev-bind-try /dev/dri /dev/dri \
+    $nv_sys_args \
+    --bind "$opencode_sb/tmp" /tmp \
+    $gui_args \
+    --ro-bind /usr /usr \
+    --ro-bind-try /bin /bin \
+    --ro-bind-try /lib /lib \
+    --ro-bind-try /lib64 /lib64 \
+    --ro-bind /etc/ld.so.cache /etc/ld.so.cache \
+    --ro-bind /etc/resolv.conf /etc/resolv.conf \
+    --ro-bind /etc/ssl /etc/ssl \
+    --ro-bind-try /etc/ca-certificates /etc/ca-certificates \
+    --ro-bind-try /etc/passwd /etc/passwd \
+    --ro-bind-try /etc/group /etc/group \
+    --ro-bind-try /etc/fonts /etc/fonts \
+    --ro-bind-try /etc/machine-id /etc/machine-id \
+    --ro-bind-try /var/cache/fontconfig /var/cache/fontconfig \
+    --tmpfs "$HOME" \
+    --ro-bind-try "$HOME/.rustup" "$HOME/.rustup" \
+    --ro-bind-try "$HOME/.cargo/bin" "$HOME/.cargo/bin" \
+    --ro-bind "$opencode_sb/gitconfig" "$HOME/.gitconfig" \
+    $agent_mounts \
+    --ro-bind-try "$target_bin" "$target_bin" \
+    $project_mounts \
+    --chdir "$real_pwd" \
+    "$target_bin" $argv

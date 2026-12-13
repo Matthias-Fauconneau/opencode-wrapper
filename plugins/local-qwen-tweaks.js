@@ -1,13 +1,34 @@
+const localSessions = new Set()
+const scannedDirsBySession = new Set()
+
 export const LocalQwenTweaks = async () => ({
   "experimental.chat.system.transform": async (input, output) => {
-    if (input.model?.id !== "qwen/qwen4-35b-a3b") return
+    if (input.model?.id !== "qwen/qwen4-35b-a3b") {
+      if (input.sessionID) localSessions.delete(input.sessionID)
+      return
+    }
+    if (input.sessionID) localSessions.add(input.sessionID)
     output.system = output.system.filter(
       (block) => !block.startsWith("Instructions from:")
     )
   },
   "experimental.session.compacting": async (input) => {
-    if (input.model?.id === "qwen/qwen4-35b-a3b") {
+    if (localSessions.has(input.sessionID)) {
       throw new Error("Auto-compaction disabled for local qwen4-35b-a3b")
+    }
+  },
+  "tool.execute.before": async (input, output) => {
+    if (!localSessions.has(input.sessionID)) return
+    if (input.tool === "bash") {
+      const cmd = String(output.args?.command ?? "").trim()
+      if (/^(ls|find|tree|rg\s+--files)\b/.test(cmd)) {
+        if (scannedDirsBySession.has(input.sessionID)) {
+          throw new Error(
+            "Directory listing already performed in this session. Inspect specific lines with `sed -n 'START,ENDp' <file>` or edit directly."
+          )
+        }
+        scannedDirsBySession.add(input.sessionID)
+      }
     }
   },
   "experimental.chat.messages.transform": async (input, output) => {
