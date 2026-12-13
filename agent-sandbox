@@ -58,17 +58,22 @@ if test "$invoked_as" = "opencode"
         exit 0
     end
 
+    # Bare `opencode` outside /srv/code -> `all` (multi-repo mode)
+    if test (count $argv) -eq 0; and test "$PWD" != "$allowed_base"; and not string match -q "$allowed_base/*" -- "$PWD"
+        set argv all
+    end
+
+    # Default bare `opencode` (inside /srv/code or /srv/code/<project>) to `serve`
+    if test (count $argv) -eq 0
+        set argv serve
+    end
+
     if contains -- "serve" $argv; or begin
         test (count $argv) -eq 1; and begin
             test "$argv[1]" = "all"; or test -d "$allowed_base/$argv[1]"
         end
     end
         stop_opencode
-    end
-
-    # Bare `opencode` outside /srv/code -> `all`
-    if test (count $argv) -eq 0; and test "$PWD" != "$allowed_base"; and not string match -q "$allowed_base/*" -- "$PWD"
-        set argv all
     end
 end
 
@@ -82,7 +87,7 @@ end
     if test "$invoked_as" = "opencode"
         if test (count $argv) -eq 0
             set argv serve
-        else if test "$argv[1]" = "tui"
+        else if test "$argv[1]" = "tui" -o "$argv[1]" = "cli"
             set argv $argv[2..-1]
         end
     end
@@ -95,9 +100,13 @@ else if test (count $argv) -gt 0
     if test "$invoked_as" = "opencode"
         if test (count $argv) -eq 0
             set argv serve
-        else if test "$argv[1]" = "tui"
+        else if test "$argv[1]" = "tui" -o "$argv[1]" = "cli"
             set argv $argv[2..-1]
         end
+    end
+else if test "$invoked_as" = "opencode"; and test (count $argv) -ge 1
+    if test "$argv[1]" = "tui" -o "$argv[1]" = "cli"
+        set argv $argv[2..-1]
     end
 end
 
