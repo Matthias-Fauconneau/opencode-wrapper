@@ -276,18 +276,34 @@ else
     printf "# Sandbox Scope\n- Running in **single-repo mode** (`%s` only). Sibling repos under `/srv/code` and `~/code` are hidden—if the user asks to switch workspaces or access another repo, warn them to %s.\n- Native Wayland GUI windows and GPU/Vulkan rendering are available; launch GUI viewers in the background (`cmd &`) so the bash tool does not block.\n" "$git_root" "$switch_hint" > "$instruction_file"
 end
 
-# Resolve real target binary (skipping self/wrapper symlinks)
-set -l self_real (realpath (status current-filename))
+# Resolve real path of this wrapper script to avoid matching self or symlinks to self
+set -l script_path (status current-filename)
+set -l wrapper_real (realpath "$script_path" 2>/dev/null)
+test -n "$wrapper_real"; or set wrapper_real "$script_path"
+
 set -l target_bin ""
-for candidate in (command -sa "$target_cmd")
-    if test -x "$candidate"; and test (realpath "$candidate") != "$self_real"
-        set target_bin (realpath "$candidate")
+for candidate in (command -sa "$target_cmd" 2>/dev/null)
+    set -l cand_real (realpath "$candidate" 2>/dev/null)
+    if test -z "$cand_real"
+        set cand_real "$candidate"
+    end
+    if test "$candidate" != "$script_path"
+        and test "$cand_real" != "$wrapper_real"
+        and test -x "$cand_real"
+        set target_bin "$cand_real"
         break
     end
 end
 if test -z "$target_bin"
-    echo "$target_cmd not found in PATH" >&2
+    echo "Error: real '$target_cmd' binary not found in PATH (wrapper: $script_path -> $wrapper_real)." >&2
     return 1
+end
+
+set -l extra_ro_mounts
+if test "$invoked_as" = "antigravity" -o "$target_cmd" = "antigravity" -o "$target_cmd" = "antigravity-ide"
+    if test -d "/opt/antigravity-bin"
+        set -a extra_ro_mounts --ro-bind "/opt/antigravity-bin" "/opt/antigravity-bin"
+    end
 end
 
 # 6. Synthetic /sys & NVIDIA PCI/DRM mounts for Vulkan
@@ -375,9 +391,9 @@ for var in WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS XDG_SESSION_TYPE XDG_CURRENT
     end
 end
 
-# 8. Background daemon handling for `opencode-desktop` and `opencode serve`
+# 8. Background daemon handling for GUI/server targets
 set -l bwrap_prefix
-if test "$target_cmd" = "opencode-desktop"
+if test "$target_cmd" = "opencode-desktop"; or test "$invoked_as" = "antigravity"
     set bwrap_prefix setsid -f
 else if test "$target_cmd" = "opencode"; and test (count $argv) -ge 1; and test "$argv[1]" = "serve"
     set target_bin "/usr/bin/fish"
@@ -451,6 +467,7 @@ env $bwrap_prefix bwrap \
     --ro-bind-try "$HOME/.cargo/bin" "$HOME/.cargo/bin" \
     --ro-bind "$opencode_sb/gitconfig" "$HOME/.gitconfig" \
     $agent_mounts \
+    $extra_ro_mounts \
     --ro-bind-try "$target_bin" "$target_bin" \
     $project_mounts \
     --chdir "$real_pwd" \
