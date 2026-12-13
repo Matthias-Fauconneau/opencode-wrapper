@@ -98,10 +98,10 @@ else if test (count $argv) -gt 0
     cd "$allowed_base/$argv[1]"; or return 1
     set argv $argv[2..-1]
     if test "$invoked_as" = "opencode"
-        if test (count $argv) -eq 0
-            set argv serve
-        else if test "$argv[1]" = "tui" -o "$argv[1]" = "cli"
+        if test "$argv[1]" = "tui" -o "$argv[1]" = "cli"
             set argv $argv[2..-1]
+        else if not contains -- "serve" $argv
+            set argv serve $argv
         end
     end
 else if test "$invoked_as" = "opencode"; and test (count $argv) -ge 1
